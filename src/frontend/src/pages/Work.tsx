@@ -13,7 +13,7 @@ const MIN_DESCRIPTION_LENGTH = 20;
 
 export function Work() {
   const { isAuthenticated } = useInternetIdentity();
-  const { data: history, isLoading } = useWorkHistory();
+  const { data: history, isLoading, isError: historyError } = useWorkHistory();
   const performWork = usePerformWork();
 
   const [title, setTitle] = useState("");
@@ -211,6 +211,10 @@ export function Work() {
                     />
                   ))}
                 </div>
+              ) : historyError ? (
+                <p role="alert" className="text-sm text-muted-foreground">
+                  Work history is unavailable. Private history requires an ownership upgrade.
+                </p>
               ) : history && history.length > 0 ? (
                 <ul
                   className="divide-y divide-border"

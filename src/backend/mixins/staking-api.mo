@@ -42,6 +42,7 @@ mixin (
   };
 
   public shared ({ caller }) func stakeForWeCoins(amount : Nat) : async () {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
@@ -54,6 +55,7 @@ mixin (
   };
 
   public shared ({ caller }) func unstakeWeCoins(amount : Nat) : async () {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
@@ -66,6 +68,7 @@ mixin (
   };
 
   public query ({ caller }) func getStakingInfo() : async Types.StakingInfo {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     let user = stakingEnsureUser(caller);
     {

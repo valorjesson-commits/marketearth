@@ -43,6 +43,7 @@ mixin (
 
   public shared ({ caller }) func stakeForWeCoins(amount : Nat) : async () {
     ignore AccessControl.getUserRole(accessControlState, caller);
+    if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
     users.add(caller, {
       meCoins = stakingSubtract(user.meCoins, amount, "Cannot stake more Me-Coins than balance");
@@ -54,6 +55,7 @@ mixin (
 
   public shared ({ caller }) func unstakeWeCoins(amount : Nat) : async () {
     ignore AccessControl.getUserRole(accessControlState, caller);
+    if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
     users.add(caller, {
       meCoins = user.meCoins + amount;

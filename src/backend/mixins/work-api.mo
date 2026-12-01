@@ -3,6 +3,7 @@ import List "mo:core/List";
 import Principal "mo:core/Principal";
 import Time "mo:core/Time";
 import Runtime "mo:core/Runtime";
+import Prim "mo:⛔";
 import AccessControl "mo:caffeineai-authorization/access-control";
 import Types "../types/common";
 
@@ -35,7 +36,14 @@ mixin (
   };
 
   public shared ({ caller }) func performWork(title : Text, description : Text) : async Types.WorkEntry {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
+    if (title.size() == 0 or title.size() > 200 or description.size() > 4000) {
+      Runtime.trap("Invalid work title or description length");
+    };
+    if (workEntries.any(func entry = entry.title == title and entry.description == description)) {
+      Runtime.trap("Duplicate work submission");
+    };
     if (description.size() < 20) {
       Runtime.trap("Description must be at least 20 characters");
     };
@@ -55,7 +63,9 @@ mixin (
   };
 
   public query ({ caller }) func getWorkHistory() : async [Types.WorkEntry] {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
+    if (not Prim.isController(caller)) { Runtime.trap("Work history is restricted pending ownership migration"); };
     workEntries.toArray();
   };
 };

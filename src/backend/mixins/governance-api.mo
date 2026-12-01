@@ -1,3 +1,4 @@
+import Runtime "mo:core/Runtime";
 import List "mo:core/List";
 import Map "mo:core/Map";
 import Principal "mo:core/Principal";
@@ -29,7 +30,11 @@ mixin (
   // Create a new proposal, defaulting to #active status. The caller must hold
   // at least 1 We-Coin to create a proposal.
   public shared ({ caller }) func createProposal(title : Text, description : Text) : async Result.Result<Types.Proposal, Types.CreateError> {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
+    if (title.size() == 0 or title.size() > 200 or description.size() == 0 or description.size() > 4000) {
+      Runtime.trap("Invalid proposal title or description length");
+    };
     GovernanceLib.createProposal(proposals, state, users, title, description, caller);
   };
 
@@ -46,6 +51,7 @@ mixin (
   // Cast a single Yes/No vote on an active proposal, deducting exactly 1
   // We-Coin from the voter's balance. One vote per proposal per voter.
   public shared ({ caller }) func voteOnProposal(proposalId : Nat, inFavor : Bool) : async Result.Result<(), Types.VoteError> {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     switch (GovernanceLib.voteOnProposal(proposals, votes, users, proposalId, caller, inFavor)) {
       case (#ok _) {
@@ -60,12 +66,14 @@ mixin (
   // filtered to the caller's principal. Supports the "a voter who already voted
   // sees their cast vote and cannot vote again" UX on page load.
   public query ({ caller }) func getMyVotes() : async [(Nat, Bool)] {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     GovernanceLib.getMyVotes(votes, caller);
   };
 
   // Close a proposal, locking further voting. Only the creator may close it.
   public shared ({ caller }) func closeProposal(proposalId : Nat) : async Result.Result<(), Types.CloseError> {
+    if (Principal.isAnonymous(caller)) { Runtime.trap("Authentication required"); };
     ignore AccessControl.getUserRole(accessControlState, caller);
     GovernanceLib.closeProposal(proposals, proposalId, caller);
   };

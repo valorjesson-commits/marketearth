@@ -1,6 +1,6 @@
 import { createActor } from "@/backend";
 import { api } from "@/lib/api";
-import { useActor } from "@caffeineai/core-infrastructure";
+import { useActor, useInternetIdentity } from "@caffeineai/core-infrastructure";
 /**
  * React Query hooks for every MarketEarth backend operation.
  * All reads go through useActor(createActor); writes invalidate the
@@ -9,38 +9,41 @@ import { useActor } from "@caffeineai/core-infrastructure";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export function useMyProfile() {
+  const { identity, isAuthenticated } = useInternetIdentity();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["profile"],
+    queryKey: ["profile", identity?.getPrincipal().toText() ?? "anonymous"],
     queryFn: async () => {
       if (!actor) return null;
       return api.getMyProfile(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: isAuthenticated && !!identity && !!actor && !isFetching,
   });
 }
 
 export function useWorkHistory() {
+  const { identity, isAuthenticated } = useInternetIdentity();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["workHistory"],
+    queryKey: ["workHistory", identity?.getPrincipal().toText() ?? "anonymous"],
     queryFn: async () => {
       if (!actor) return [];
       return api.getWorkHistory(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: isAuthenticated && !!identity && !!actor && !isFetching,
   });
 }
 
 export function useStakingInfo() {
+  const { identity, isAuthenticated } = useInternetIdentity();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["stakingInfo"],
+    queryKey: ["stakingInfo", identity?.getPrincipal().toText() ?? "anonymous"],
     queryFn: async () => {
       if (!actor) return null;
       return api.getStakingInfo(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: isAuthenticated && !!identity && !!actor && !isFetching,
   });
 }
 
@@ -69,14 +72,15 @@ export function useProposal(id: bigint | null) {
 }
 
 export function useMyVotes() {
+  const { identity, isAuthenticated } = useInternetIdentity();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["myVotes"],
+    queryKey: ["myVotes", identity?.getPrincipal().toText() ?? "anonymous"],
     queryFn: async () => {
       if (!actor) return [];
       return api.getMyVotes(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: isAuthenticated && !!identity && !!actor && !isFetching,
   });
 }
 

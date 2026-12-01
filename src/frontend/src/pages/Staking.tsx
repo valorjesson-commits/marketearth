@@ -19,13 +19,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
-function parseAmount(raw: string): bigint | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const value = Number(trimmed);
-  if (!Number.isFinite(value) || value < 0) return null;
-  return BigInt(Math.round(value * 100));
-}
+import { parseAmount } from "@/lib/stakingAmount";
 
 export function Staking() {
   const { isAuthenticated } = useInternetIdentity();
@@ -64,26 +58,28 @@ export function Staking() {
 
   const handleStake = (e: React.FormEvent) => {
     e.preventDefault();
-    if (stakeAmount === null || stakeError) return;
+    if (stakeAmount === null || stakeError || stakeMutation.isPending || unstakeMutation.isPending) return;
     const amount = stakeAmount;
+    const submittedRaw = stakeRaw;
     setStakeRaw("");
     stakeMutation.mutate(amount, {
       onError: () =>
         setStakeRaw((current) =>
-          current === "" ? String(amount / 100n) : current,
+          current === "" ? submittedRaw : current,
         ),
     });
   };
 
   const handleUnstake = (e: React.FormEvent) => {
     e.preventDefault();
-    if (unstakeAmount === null || unstakeError) return;
+    if (unstakeAmount === null || unstakeError || stakeMutation.isPending || unstakeMutation.isPending) return;
     const amount = unstakeAmount;
+    const submittedRaw = unstakeRaw;
     setUnstakeRaw("");
     unstakeMutation.mutate(amount, {
       onError: () =>
         setUnstakeRaw((current) =>
-          current === "" ? String(amount / 100n) : current,
+          current === "" ? submittedRaw : current,
         ),
     });
   };
@@ -203,6 +199,7 @@ export function Staking() {
                 className="w-full"
                 disabled={
                   stakeMutation.isPending ||
+                  unstakeMutation.isPending ||
                   stakeAmount === null ||
                   stakeError !== null
                 }
@@ -274,6 +271,7 @@ export function Staking() {
                 className="w-full"
                 disabled={
                   unstakeMutation.isPending ||
+                  stakeMutation.isPending ||
                   unstakeAmount === null ||
                   unstakeError !== null
                 }

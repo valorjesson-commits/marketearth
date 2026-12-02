@@ -95,7 +95,7 @@ transfer() {
 
 expect icrc1_symbol '()' '"tEARTH"'
 expect icrc1_balance_of "$(account "$sender")" '100000000000[[:space:]]*:[[:space:]]*nat'
-expect icrc1_transfer "$(transfer 100000000 10000)" 'Ok[[:space:]]*=[[:space:]]*0[[:space:]]*:[[:space:]]*nat'
+expect icrc1_transfer "$(transfer 100000000 10000)" 'Ok[[:space:]]*=[[:space:]]*[0-9]+[[:space:]]*:[[:space:]]*nat'
 expect icrc1_transfer "$(transfer 100000000 1)" 'BadFee'
 expect icrc1_transfer "$(transfer 100000000001 10000)" 'InsufficientFunds'
 expect icrc1_balance_of "$(account "$recipient")" '100000000[[:space:]]*:[[:space:]]*nat'

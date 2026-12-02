@@ -4,6 +4,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  MOCK_PRINCIPAL,
   mockIdentity,
   renderWithProviders,
   resetMocks,
@@ -74,7 +75,7 @@ describe("Dashboard", () => {
         id: 1n,
         title: "Fund the garden",
         description: "A proposal",
-        creator: mockIdentity.getPrincipal(),
+        creator: MOCK_PRINCIPAL,
         yesVotes: 2n,
         noVotes: 1n,
         status: ProposalStatus.active,

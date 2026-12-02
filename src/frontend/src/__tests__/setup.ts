@@ -56,7 +56,11 @@ const mock = vi.hoisted(() => {
     isLoggingIn: false,
     login: vi.fn(),
     clear: vi.fn(),
-    getPrincipal: () => MOCK_PRINCIPAL,
+    principal: undefined as Principal | undefined,
+    get identity() {
+      const principal = this.principal;
+      return principal ? { getPrincipal: () => principal } : undefined;
+    },
   };
 
   const state = {
@@ -198,6 +202,7 @@ vi.mock("@caffeineai/core-infrastructure", () => ({
 /** Reset the shared mock state before each test. */
 export function resetMocks() {
   mock.identity.isAuthenticated = false;
+  mock.identity.principal = undefined;
   mock.identity.isInitializing = false;
   mock.identity.isLoggingIn = false;
   mock.identity.login.mockClear();
@@ -211,8 +216,9 @@ export function resetMocks() {
   mock.state.nextProposalId = 1n;
 }
 
-export function signIn() {
+export function signIn(principal = MOCK_PRINCIPAL) {
   mock.identity.isAuthenticated = true;
+  mock.identity.principal = principal;
 }
 
 export function setProfile(profile: User) {

@@ -1,3 +1,4 @@
+import { useSessionPrincipal } from "@/hooks/useSessionPrincipal";
 import type { Proposal, Result, Result_1, Result_2 } from "@/backend";
 import { CloseError, CreateError, ProposalStatus, VoteError } from "@/backend";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -19,7 +20,6 @@ import {
 import { formatCoins, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useInternetIdentity } from "@caffeineai/core-infrastructure";
-import type { Principal } from "@icp-sdk/core/principal";
 import {
   CheckCircle2,
   ChevronRight,
@@ -134,8 +134,13 @@ function VoteBar({ proposal }: { proposal: Proposal }) {
 }
 
 export function Proposals() {
-  const identityContext = useInternetIdentity();
-  const { identity, isAuthenticated, isInitializing, login } = identityContext;
+  const session = useSessionPrincipal();
+  return <ProposalsSession key={session?.toText() ?? "signed-out"} />;
+}
+
+function ProposalsSession() {
+  const { isAuthenticated, isInitializing, login } = useInternetIdentity();
+  const principal = useSessionPrincipal();
   const { data: profile } = useMyProfile();
   const { data: proposals, isLoading } = useProposals();
   const { data: myVotes } = useMyVotes();
@@ -153,26 +158,11 @@ export function Proposals() {
 
   const { data: selected } = useProposal(selectedId);
 
-  // Populate the set of proposals the caller has already voted on so
-  // returning voters see their cast vote and disabled vote buttons on load.
-  const myVotesLoaded = !!myVotes;
-  if (myVotesLoaded && votedIds.size === 0 && myVotes.length > 0) {
-    setVotedIds(new Set(myVotes.map(([proposalId]) => proposalId.toString())));
-  }
-
+  const hasVotedOn = (id: bigint) =>
+    votedIds.has(id.toString()) ||
+    myVotes?.some(([proposalId]) => proposalId === id) === true;
   const weCoins = profile?.weCoins ?? 0n;
   const hasWeCoins = weCoins > 0n;
-  // The signed-in user's principal. `useInternetIdentity` exposes the identity
-  // object (with `getPrincipal()`) under `identity`; some test harnesses
-  // flatten `getPrincipal` onto the hook result directly, so fall back to it
-  // via a typed cast that does not violate the InternetIdentityContext type.
-  const principal =
-    identity?.getPrincipal?.() ??
-    (
-      identityContext as unknown as {
-        getPrincipal?: () => Principal;
-      }
-    ).getPrincipal?.();
 
   const titleValid = title.trim().length > 0;
   const descriptionValid = description.trim().length >= MIN_DESCRIPTION_LENGTH;
@@ -326,7 +316,7 @@ export function Proposals() {
                   >
                     {proposals.map((proposal, index) => {
                       const isSelected = selectedId === proposal.id;
-                      const hasVoted = votedIds.has(proposal.id.toString());
+                      const hasVoted = hasVotedOn(proposal.id);
                       const isActive =
                         proposal.status !== ProposalStatus.closed;
                       const isCreator =

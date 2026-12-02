@@ -207,6 +207,34 @@ describe("Proposals", () => {
     expect(mockState.profile?.weCoins).toBe(99n);
   });
 
+  it("refreshes the open tally and does not carry a vote badge to a second voter", async () => {
+    const user = userEvent.setup();
+    signIn();
+    setProfile({ meCoins: 0n, weCoins: 2n, stakedMeCoins: 2n });
+    setProposals([sampleProposal]);
+    const view = renderWithProviders(<Proposals />);
+    await user.click(
+      await screen.findByRole("button", { name: /fund the garden expansion/i }),
+    );
+    await user.click(screen.getByRole("button", { name: /vote yes/i }));
+    await waitFor(() => {
+      expect(
+        screen.getAllByText(/100% in favor · 1 total votes?/i).length,
+      ).toBeGreaterThan(0);
+    });
+
+    mockState.myVotes = [];
+    signIn(Principal.fromUint8Array(Uint8Array.of(1, 9)));
+    view.rerender(<Proposals />);
+    expect(screen.queryByText("Voted")).not.toBeInTheDocument();
+    await user.click(
+      await screen.findByRole("button", { name: /fund the garden expansion/i }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /vote yes/i })).toBeEnabled(),
+    );
+  });
+
   it("deducts exactly 1 We-Coin per vote and records the vote", async () => {
     const user = userEvent.setup();
     signIn();

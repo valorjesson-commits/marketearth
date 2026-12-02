@@ -1,6 +1,7 @@
 import { createActor } from "@/backend";
 import { api } from "@/lib/api";
 import { useActor } from "@caffeineai/core-infrastructure";
+import { useSessionPrincipal } from "./useSessionPrincipal";
 /**
  * React Query hooks for every MarketEarth backend operation.
  * All reads go through useActor(createActor); writes invalidate the
@@ -9,38 +10,41 @@ import { useActor } from "@caffeineai/core-infrastructure";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export function useMyProfile() {
+  const principal = useSessionPrincipal()?.toText();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["profile"],
+    queryKey: ["profile", principal],
     queryFn: async () => {
       if (!actor) return null;
       return api.getMyProfile(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: !!principal && !!actor && !isFetching,
   });
 }
 
 export function useWorkHistory() {
+  const principal = useSessionPrincipal()?.toText();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["workHistory"],
+    queryKey: ["workHistory", principal],
     queryFn: async () => {
       if (!actor) return [];
       return api.getWorkHistory(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: !!principal && !!actor && !isFetching,
   });
 }
 
 export function useStakingInfo() {
+  const principal = useSessionPrincipal()?.toText();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["stakingInfo"],
+    queryKey: ["stakingInfo", principal],
     queryFn: async () => {
       if (!actor) return null;
       return api.getStakingInfo(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: !!principal && !!actor && !isFetching,
   });
 }
 
@@ -69,74 +73,96 @@ export function useProposal(id: bigint | null) {
 }
 
 export function useMyVotes() {
+  const principal = useSessionPrincipal()?.toText();
   const { actor, isFetching } = useActor(createActor);
   return useQuery({
-    queryKey: ["myVotes"],
+    queryKey: ["myVotes", principal],
     queryFn: async () => {
       if (!actor) return [];
       return api.getMyVotes(actor);
     },
-    enabled: !!actor && !isFetching,
+    enabled: !!principal && !!actor && !isFetching,
   });
 }
 
 export function usePerformWork() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       title,
       description,
     }: { title: string; description: string }) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.performWork(actor, title, description);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["workHistory"] });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["workHistory", principal],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["stakingInfo", principal],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["profile", principal] });
     },
   });
 }
 
 export function useStakeForWeCoins() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (amount: bigint) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.stakeForWeCoins(actor, amount);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["stakingInfo"] });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["stakingInfo", principal],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["profile", principal] });
     },
   });
 }
 
 export function useUnstakeWeCoins() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (amount: bigint) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.unstakeWeCoins(actor, amount);
     },
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["stakingInfo"] });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["stakingInfo", principal],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["profile", principal] });
     },
   });
 }
 
 export function useCreateProposal() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       title,
       description,
     }: { title: string; description: string }) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.createProposal(actor, title, description);
     },
     onSuccess: () => {
@@ -146,33 +172,49 @@ export function useCreateProposal() {
 }
 
 export function useVoteOnProposal() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({
       proposalId,
       inFavor,
     }: { proposalId: bigint; inFavor: boolean }) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.voteOnProposal(actor, proposalId, inFavor);
     },
-    onSuccess: () => {
+    onSuccess: (_result, { proposalId }) => {
       void queryClient.invalidateQueries({ queryKey: ["proposals"] });
-      void queryClient.invalidateQueries({ queryKey: ["profile"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["proposal", proposalId.toString()],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["myVotes", principal] });
+      void queryClient.invalidateQueries({
+        queryKey: ["stakingInfo", principal],
+      });
+      void queryClient.invalidateQueries({ queryKey: ["profile", principal] });
     },
   });
 }
 
 export function useCloseProposal() {
-  const { actor } = useActor(createActor);
+  const principal = useSessionPrincipal()?.toText();
+  const { actor, isFetching } = useActor(createActor);
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (proposalId: bigint) => {
-      if (!actor) throw new Error("Backend is not ready");
+      if (!principal || !actor || isFetching) {
+        throw new Error("Signed-in backend is not ready");
+      }
       return api.closeProposal(actor, proposalId);
     },
-    onSuccess: () => {
+    onSuccess: (_result, proposalId) => {
       void queryClient.invalidateQueries({ queryKey: ["proposals"] });
+      void queryClient.invalidateQueries({
+        queryKey: ["proposal", proposalId.toString()],
+      });
     },
   });
 }

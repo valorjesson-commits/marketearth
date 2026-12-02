@@ -1,8 +1,9 @@
+import Runtime "mo:core/Runtime";
 import List "mo:core/List";
 import Map "mo:core/Map";
-import Principal "mo:core/Principal";
 import Result "mo:core/Result";
 import Time "mo:core/Time";
+import RequireMember "../lib/require-member";
 import AccessControl "mo:caffeineai-authorization/access-control";
 import Types "../types/governance";
 import Common "../types/common";
@@ -14,9 +15,11 @@ mixin (
   proposals : List.List<Types.Proposal>,
   votes : List.List<Types.Vote>,
   activity : List.List<Common.ActivityEvent>,
+  activityOwners : Map.Map<Nat, Principal>,
   state : Common.State,
 ) {
-  func governanceRecordActivity(kind : Common.ActivityKind, amount : Nat) {
+  func governanceRecordActivity(caller : Principal, kind : Common.ActivityKind, amount : Nat) {
+    activityOwners.add(state.nextActivityId, caller);
     activity.add({
       id = state.nextActivityId;
       kind;
@@ -29,7 +32,10 @@ mixin (
   // Create a new proposal, defaulting to #active status. The caller must hold
   // at least 1 We-Coin to create a proposal.
   public shared ({ caller }) func createProposal(title : Text, description : Text) : async Result.Result<Types.Proposal, Types.CreateError> {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
+    if (title.size() == 0 or title.size() > 200 or description.size() == 0 or description.size() > 4000) {
+      Runtime.trap("Invalid proposal title or description length");
+    };
     GovernanceLib.createProposal(proposals, state, users, title, description, caller);
   };
 
@@ -46,10 +52,10 @@ mixin (
   // Cast a single Yes/No vote on an active proposal, deducting exactly 1
   // We-Coin from the voter's balance. One vote per proposal per voter.
   public shared ({ caller }) func voteOnProposal(proposalId : Nat, inFavor : Bool) : async Result.Result<(), Types.VoteError> {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     switch (GovernanceLib.voteOnProposal(proposals, votes, users, proposalId, caller, inFavor)) {
       case (#ok _) {
-        governanceRecordActivity(#voted, 1);
+        governanceRecordActivity(caller, #voted, 1);
         #ok(());
       };
       case (#err e) { #err(e) };
@@ -60,13 +66,13 @@ mixin (
   // filtered to the caller's principal. Supports the "a voter who already voted
   // sees their cast vote and cannot vote again" UX on page load.
   public query ({ caller }) func getMyVotes() : async [(Nat, Bool)] {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     GovernanceLib.getMyVotes(votes, caller);
   };
 
   // Close a proposal, locking further voting. Only the creator may close it.
   public shared ({ caller }) func closeProposal(proposalId : Nat) : async Result.Result<(), Types.CloseError> {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     GovernanceLib.closeProposal(proposals, proposalId, caller);
   };
 };

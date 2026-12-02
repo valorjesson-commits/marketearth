@@ -1,4 +1,5 @@
 import { Work } from "@/pages/Work";
+import { Principal } from "@icp-sdk/core/principal";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -87,6 +88,31 @@ describe("Work", () => {
     expect(screen.getByText(/you earned/i)).toBeInTheDocument();
     expect(mockState.workHistory).toHaveLength(1);
     expect(mockState.workHistory[0].coinsEarned).toBe(10n);
+  });
+
+  it("does not carry a private history or draft to another account", async () => {
+    const user = userEvent.setup();
+    signIn();
+    setWorkHistory([
+      {
+        id: 1n,
+        title: "Private work entry",
+        description: "First account only",
+        coinsEarned: 10n,
+        createdAt: 1_700_000_000_000_000_000n,
+      },
+    ]);
+    const view = renderWithProviders(<Work />);
+    expect(await screen.findByText("Private work entry")).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/task title/i), "Private draft");
+
+    setWorkHistory([]);
+    signIn(Principal.fromUint8Array(Uint8Array.of(1, 9)));
+    view.rerender(<Work />);
+
+    expect(screen.queryByText("Private work entry")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/task title/i)).toHaveValue("");
+    expect(await screen.findByText(/no work logged yet/i)).toBeInTheDocument();
   });
 
   it("lists past work entries with coins earned", async () => {

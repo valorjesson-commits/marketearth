@@ -2,7 +2,7 @@ import Map "mo:core/Map";
 import List "mo:core/List";
 import Principal "mo:core/Principal";
 import AccessControl "mo:caffeineai-authorization/access-control";
-import MixinAuthorization "mo:caffeineai-authorization/MixinAuthorization";
+import MixinAuthorization "mixins/authorization";
 import OQL "mo:caffeineai-oql";
 import Expose "mo:caffeineai-oql/Expose";
 import Entity "mo:caffeineai-oql/Entity";
@@ -24,7 +24,7 @@ import ApiDocMixin "mixins/api-doc";
 
 actor {
   let accessControlState : AccessControl.AccessControlState;
-  include MixinAuthorization(accessControlState, null);
+  include MixinAuthorization(accessControlState);
 
   let users : Map.Map<Principal, Types.User>;
   let workEntries : List.List<Types.WorkEntry>;
@@ -32,11 +32,13 @@ actor {
   let votes : List.List<Types.Vote>;
   let activity : List.List<Types.ActivityEvent>;
   let state : Types.State;
+  let workOwners : Map.Map<Nat, Principal>;
+  let activityOwners : Map.Map<Nat, Principal>;
 
   include ProfileApi(accessControlState, users);
-  include WorkApi(accessControlState, users, workEntries, activity, state);
-  include StakingApi(accessControlState, users, activity, state);
-  include GovernanceApi(accessControlState, users, proposals, votes, activity, state);
+  include WorkApi(accessControlState, users, workEntries, workOwners, activity, activityOwners, state);
+  include StakingApi(accessControlState, users, activity, activityOwners, state);
+  include GovernanceApi(accessControlState, users, proposals, votes, activity, activityOwners, state);
 
   include Expose({
     entities = [
@@ -72,7 +74,28 @@ actor {
         .ownedBy("voter")
         .controllerOrScoped()
         .build(),
-      // Activity feed. No owner column, so it is controller-only.
+      // New events have owners; legacy events remain controller-only.
+      OQL.Entity.manual<(Principal, Types.ActivityEvent)>(
+        "myActivity",
+        func () = activity.values().filterMap(func event {
+          switch (activityOwners.get(event.id)) {
+            case null null;
+            case (?owner) ?(owner, event);
+          };
+        }),
+        "OwnedActivityEvent",
+        "id",
+      )
+        .sample((Principal.fromText("aaaaa-aa"), { id = 0; kind = #workEarned; amount = 0; createdAt = 0 }))
+        .payload("id", func ((_, event)) = event.id)
+        .payload("owner", func ((owner, _)) = owner)
+        .payload("kind", func ((_, event)) = event.kind)
+        .payload("amount", func ((_, event)) = event.amount)
+        .payload("createdAt", func ((_, event)) = event.createdAt)
+        .ownedBy("owner")
+        .controllerOrScoped()
+        .build(),
+      // Global activity is only available to the controller.
       activity.toEntity("activity", "ActivityEvent", "id")
         .sample({ id = 0; kind = #workEarned; amount = 0; createdAt = 0 })
         .controllerOnly()

@@ -1,3 +1,4 @@
+import { useSessionPrincipal } from "@/hooks/useSessionPrincipal";
 import { BalanceCard } from "@/components/BalanceCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,6 +23,11 @@ import { useState } from "react";
 import { parseAmount } from "@/lib/stakingAmount";
 
 export function Staking() {
+  const session = useSessionPrincipal();
+  return <StakingSession key={session?.toText() ?? "signed-out"} />;
+}
+
+function StakingSession() {
   const { isAuthenticated } = useInternetIdentity();
   const { data: staking, isLoading } = useStakingInfo();
 
@@ -58,29 +64,37 @@ export function Staking() {
 
   const handleStake = (e: React.FormEvent) => {
     e.preventDefault();
-    if (stakeAmount === null || stakeError || stakeMutation.isPending || unstakeMutation.isPending) return;
+    if (
+      stakeAmount === null ||
+      stakeError ||
+      stakeMutation.isPending ||
+      unstakeMutation.isPending
+    )
+      return;
     const amount = stakeAmount;
     const submittedRaw = stakeRaw;
     setStakeRaw("");
     stakeMutation.mutate(amount, {
       onError: () =>
-        setStakeRaw((current) =>
-          current === "" ? submittedRaw : current,
-        ),
+        setStakeRaw((current) => (current === "" ? submittedRaw : current)),
     });
   };
 
   const handleUnstake = (e: React.FormEvent) => {
     e.preventDefault();
-    if (unstakeAmount === null || unstakeError || stakeMutation.isPending || unstakeMutation.isPending) return;
+    if (
+      unstakeAmount === null ||
+      unstakeError ||
+      stakeMutation.isPending ||
+      unstakeMutation.isPending
+    )
+      return;
     const amount = unstakeAmount;
     const submittedRaw = unstakeRaw;
     setUnstakeRaw("");
     unstakeMutation.mutate(amount, {
       onError: () =>
-        setUnstakeRaw((current) =>
-          current === "" ? submittedRaw : current,
-        ),
+        setUnstakeRaw((current) => (current === "" ? submittedRaw : current)),
     });
   };
 

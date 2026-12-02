@@ -1,8 +1,8 @@
 import Map "mo:core/Map";
 import List "mo:core/List";
-import Principal "mo:core/Principal";
 import Time "mo:core/Time";
 import Runtime "mo:core/Runtime";
+import RequireMember "../lib/require-member";
 import AccessControl "mo:caffeineai-authorization/access-control";
 import Types "../types/common";
 
@@ -10,6 +10,7 @@ mixin (
   accessControlState : AccessControl.AccessControlState,
   users : Map.Map<Principal, Types.User>,
   activity : List.List<Types.ActivityEvent>,
+  activityOwners : Map.Map<Nat, Principal>,
   state : Types.State,
 ) {
   func stakingEnsureUser(caller : Principal) : Types.User {
@@ -23,7 +24,8 @@ mixin (
     };
   };
 
-  func stakingRecordActivity(kind : Types.ActivityKind, amount : Nat) {
+  func stakingRecordActivity(caller : Principal, kind : Types.ActivityKind, amount : Nat) {
+    activityOwners.add(state.nextActivityId, caller);
     activity.add({
       id = state.nextActivityId;
       kind;
@@ -42,7 +44,7 @@ mixin (
   };
 
   public shared ({ caller }) func stakeForWeCoins(amount : Nat) : async () {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
     users.add(caller, {
@@ -50,11 +52,11 @@ mixin (
       weCoins = user.weCoins + amount;
       stakedMeCoins = user.stakedMeCoins + amount;
     });
-    stakingRecordActivity(#staked, amount);
+    stakingRecordActivity(caller, #staked, amount);
   };
 
   public shared ({ caller }) func unstakeWeCoins(amount : Nat) : async () {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     if (amount == 0) { Runtime.trap("Amount must be greater than zero"); };
     let user = stakingEnsureUser(caller);
     users.add(caller, {
@@ -62,11 +64,11 @@ mixin (
       weCoins = stakingSubtract(user.weCoins, amount, "Cannot unstake more We-Coins than held");
       stakedMeCoins = stakingSubtract(user.stakedMeCoins, amount, "Cannot unstake more We-Coins than held");
     });
-    stakingRecordActivity(#unstaked, amount);
+    stakingRecordActivity(caller, #unstaked, amount);
   };
 
   public query ({ caller }) func getStakingInfo() : async Types.StakingInfo {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     let user = stakingEnsureUser(caller);
     {
       stakedMeCoins = user.stakedMeCoins;

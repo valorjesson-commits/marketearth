@@ -1,3 +1,4 @@
+import { useSessionPrincipal } from "@/hooks/useSessionPrincipal";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +13,13 @@ import { useState } from "react";
 const MIN_DESCRIPTION_LENGTH = 20;
 
 export function Work() {
+  const session = useSessionPrincipal();
+  return <WorkSession key={session?.toText() ?? "signed-out"} />;
+}
+
+function WorkSession() {
   const { isAuthenticated } = useInternetIdentity();
-  const { data: history, isLoading } = useWorkHistory();
+  const { data: history, isLoading, isError: historyError } = useWorkHistory();
   const performWork = usePerformWork();
 
   const [title, setTitle] = useState("");
@@ -211,6 +217,10 @@ export function Work() {
                     />
                   ))}
                 </div>
+              ) : historyError ? (
+                <p role="alert" className="text-sm text-muted-foreground">
+                  Work history is unavailable right now. Please try again.
+                </p>
               ) : history && history.length > 0 ? (
                 <ul
                   className="divide-y divide-border"

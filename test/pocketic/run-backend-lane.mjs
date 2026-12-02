@@ -6,14 +6,16 @@
 // file, so it is part of the deployment gate: a backend test that fails here
 // fails the build's cover.
 //
+// Set REQUIRE_BACKEND_TESTS=1 when a skip must fail verification.
+//
 // This runner NEVER starts a PocketIC process. It has no binary path and no
 // fallback, deliberately: a fallback would fire exactly when no sidecar is
 // configured, which is indistinguishable from a misconfigured production
 // container, and a PocketIC server started inside one would exhaust its memory.
 // No sidecar means no lane, not a locally started replica.
 //
-// That makes one property load-bearing: **this runner can only ever exit 0 or
-// forward Vitest's exit code.** Everything it owns is infrastructure — the
+// That makes one property load-bearing: **in the default platform mode, this runner exits 0
+// or forwards Vitest's exit code.** Everything it owns is infrastructure — the
 // production artifacts, the PocketIC client, the test runner, the sidecar, and
 // the previous revision an upgrade test needs — and a missing or broken one
 // prints `backend test lane skipped: <reason>` and exits 0 without running a
@@ -413,9 +415,10 @@ export function resolveLaneModules(laneRequirePath, projectRoot) {
     : { vitestBin: path.join(path.dirname(vitestManifest), "vitest.mjs") };
 }
 
-function skip(reason) {
-  console.log(`backend test lane skipped: ${reason}`);
-  process.exitCode = 0;
+function skip(reason, env = process.env) {
+  const required = env.REQUIRE_BACKEND_TESTS === "1";
+  console.log(`backend test lane ${required ? "required but unavailable" : "skipped"}: ${reason}`);
+  process.exitCode = required ? 1 : 0;
 }
 
 function describeError(error) {
@@ -704,13 +707,13 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
 
   const artifactSkip = await backendLaneArtifactSkip(projectRoot, laneDirectory, baseline.wasm);
   if (artifactSkip !== null) {
-    skip(artifactSkip);
+    skip(artifactSkip, env);
     return;
   }
 
   const modules = resolveLaneModules(pathToFileURL(path.join(laneDirectory, "run-backend-lane.mjs")).href, projectRoot);
   if (modules.skip !== undefined) {
-    skip(modules.skip);
+    skip(modules.skip, env);
     return;
   }
 
@@ -719,7 +722,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   try {
     await import("@dfinity/pic");
   } catch (error) {
-    skip(`no_pocketic_client (${describeError(error)})`);
+    skip(`no_pocketic_client (${describeError(error)})`, env);
     return;
   }
 
@@ -727,7 +730,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // a PocketIC process itself.
   const sidecar = await resolveSidecarServerUrl(env);
   if (sidecar.skip !== undefined) {
-    skip(sidecar.skip);
+    skip(sidecar.skip, env);
     return;
   }
 
@@ -735,7 +738,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // is what proves it can host the run, and a half-dead server answers the
   // first question while failing the second.
   if (!(await canHostReplica(sidecar.url))) {
-    skip("pocketic_sidecar_unreachable");
+    skip("pocketic_sidecar_unreachable", env);
     return;
   }
 
@@ -746,7 +749,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (baseline.wasm !== undefined) {
     const currentWasm = path.join(projectRoot, BACKEND_WASM_RELATIVE_PATH);
     if (!(await canReplayLegacyBaseline(sidecar.url, baseline.wasm, currentWasm))) {
-      skip("converted_project (the supplied legacy baseline does not replay into this build)");
+      skip("converted_project (the supplied legacy baseline does not replay into this build)", env);
       return;
     }
   }
@@ -770,6 +773,10 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (laneFiles.upgradeTests) {
     previous = await buildPreviousBackend(projectRoot);
     if (previous.wasm === undefined) {
+      if (env.REQUIRE_BACKEND_TESTS === "1") {
+        skip(`upgrade tests unavailable: ${previous.reason}`, env);
+        return;
+      }
       console.log(`backend upgrade tests excluded: ${previous.reason}`);
       // Vitest's own defaults are replaced when `--exclude` is passed, so they
       // have to be restated or its build output would be collected as tests.
@@ -826,7 +833,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   // serialized run above is the defence against that class; this one covers the
   // sidecar that does not come back.
   if (exitCode !== 0 && !(await canHostReplica(sidecar.url))) {
-    skip("pocketic_sidecar_unreachable (the sidecar stopped hosting the replica during the run)");
+    skip("pocketic_sidecar_unreachable (the sidecar stopped hosting the replica during the run)", env);
     return;
   }
   process.exitCode = exitCode;

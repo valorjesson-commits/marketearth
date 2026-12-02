@@ -1,5 +1,5 @@
 import Map "mo:core/Map";
-import Principal "mo:core/Principal";
+import RequireMember "../lib/require-member";
 import AccessControl "mo:caffeineai-authorization/access-control";
 import Types "../types/common";
 
@@ -8,7 +8,7 @@ mixin (
   users : Map.Map<Principal, Types.User>,
 ) {
   public query ({ caller }) func getMyProfile() : async ?Types.User {
-    ignore AccessControl.getUserRole(accessControlState, caller);
+    RequireMember.check(accessControlState, caller);
     users.get(caller);
   };
 };

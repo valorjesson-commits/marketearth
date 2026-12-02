@@ -1,0 +1,116 @@
+name: MarketEarth isolated browser staging
+on:
+  push:
+    branches: [dev/marketearth-staging]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@10.30.0 ic-mops@2.24.0 @icp-sdk/icp-cli@1.8.0
+      - run: pnpm install --frozen-lockfile
+      - run: mops install && mops build --no-check-deploy
+      - name: Browser flows with local Internet Identity and test coins
+        env:
+          DO_NOT_TRACK: '1'
+          II_URL: http://id.ai.localhost:18000/authorize
+        run: |
+          set -euo pipefail
+          repo="$PWD"
+          lab=$(mktemp -d)
+          server=
+          cleanup() {
+            if [ -n "$server" ]; then kill "$server" 2>/dev/null || true; fi
+            (cd "$lab" && icp network stop local) >/dev/null 2>&1 || true
+            rm -rf -- "$lab"
+          }
+          trap cleanup EXIT
+          # The runner uses a disposable project, refuses external backend IDs,
+          # and does not use a wallet or connect to a production canister.
+          export XDG_CONFIG_HOME="$lab/config" XDG_CACHE_HOME="$lab/cache" XDG_DATA_HOME="$lab/data" XDG_STATE_HOME="$lab/state"
+          cat > "$lab/icp.yaml" <<'YAML'
+          canisters:
+            - name: backend
+              build:
+                steps:
+                  - type: pre-built
+                    path: backend.wasm
+          networks:
+            - name: local
+              mode: managed
+              ii: true
+              gateway:
+                port: 18000
+          YAML
+          cp src/backend/dist/backend.wasm "$lab/backend.wasm"
+          cd "$lab"
+          icp network start local --background
+          icp deploy backend --environment local --mode install | tee deploy.log
+          id=$(sed -nE 's/^Created canister backend with ID ([a-z0-9-]+)$/\1/p' deploy.log)
+          test -n "$id"
+          curl --silent --show-error --fail http://id.ai.localhost:18000/authorize -o /dev/null
+          cd "$repo"
+          node -e 'const [path,id]=process.argv.slice(1); require("fs").writeFileSync(path,JSON.stringify({backend_host:"http://localhost:18000",backend_canister_id:id,project_id:"undefined",ii_derivation_origin:"undefined",storage_gateway_url:"undefined"}))' src/frontend/env.json "$id"
+          pnpm build
+          python3 -m http.server 18100 --bind 127.0.0.1 --directory "$repo/src/frontend/dist" &
+          server=$!
+          curl --retry 8 --retry-connrefused --retry-delay 1 --silent --show-error --fail http://localhost:18100/ -o /dev/null
+          cd "$lab"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund @playwright/test@1.56.1 @dfinity/internet-identity-playwright@3.0.0
+          npx playwright install --with-deps chromium
+          cat > staging.spec.ts <<'TS'
+          import { expect } from '@playwright/test';
+          import { testWithII } from '@dfinity/internet-identity-playwright';
+
+          testWithII('test-account sign-in, work history, staking and voting', async ({ page, iiPage }) => {
+            testWithII.setTimeout(100_000);
+            const oc = (id: string) => page.locator('[data-ocid="' + id + '"]');
+            const nav = (id: string) => oc('nav.' + id).filter({ visible: true });
+            const login = () => iiPage.signIn({ passkey: { selector: '[data-ocid="sign_in_button"]' } });
+            await page.goto('http://localhost:18100/');
+            await expect(oc('sign_in_button')).toBeVisible();
+            await login();
+            await expect(oc('principal_chip')).toBeVisible();
+            const principalLabel = await oc('principal_chip').innerText();
+
+            await nav('work').click();
+            await oc('work.title_input').fill('Staging community garden work');
+            await oc('work.description_input').fill('A synthetic browser test of a community garden work submission.');
+            await oc('work.submit_button').click();
+            await expect(oc('work.history_list')).toContainText('Staging community garden work', { timeout: 20_000 });
+
+            await nav('staking').click();
+            await oc('staking.stake_input').fill('5');
+            await oc('staking.stake_button').click();
+            await expect(oc('staking.stake_success')).toBeVisible({ timeout: 20_000 });
+
+            await nav('proposals').click();
+            await oc('proposals.title_input').fill('Staging garden expansion');
+            await oc('proposals.description_input').fill('A synthetic browser test for a proposal to expand the community garden.');
+            await oc('proposals.create_button').click();
+            await expect(oc('proposals.detail_button.1')).toContainText('Staging garden expansion', { timeout: 20_000 });
+            if (await oc('proposals.detail_button.1').getAttribute('aria-expanded') !== 'true') {
+              await oc('proposals.detail_button.1').click();
+            }
+            await oc('proposals.vote_yes.1').click();
+            await expect(oc('proposals.voted_badge.1')).toBeVisible({ timeout: 20_000 });
+            await expect(oc('proposals.vote_yes.1')).toBeDisabled();
+
+            await oc('sign_out_button').click();
+            await expect(oc('sign_in_button')).toBeVisible();
+            await login();
+            await expect(oc('principal_chip')).toHaveText(principalLabel);
+            await nav('work').click();
+            await expect(oc('work.history_list')).toContainText('Staging community garden work', { timeout: 20_000 });
+          });
+          TS
+          npx playwright test staging.spec.ts --workers=1 --reporter=line

@@ -78,7 +78,7 @@ started=1
 "$icp_bin" deploy earthcoin_test --environment local --identity earth-mint --mode install
 
 call() {
-  "$icp_bin" canister call earthcoin_test "$1" "$2" --network local --identity earth-sender --output candid
+  "$icp_bin" canister call earthcoin_test "$1" "$2" --environment local --identity earth-sender --output candid
 }
 expect() {
   local result

@@ -25,7 +25,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   ({ canisterId } = await pic!.setupCanister<_SERVICE>({
-    idlFactory, wasm: BACKEND_WASM, controllers: [controller.getPrincipal()],
+    idlFactory,
+    wasm: BACKEND_WASM,
+    sender: controller.getPrincipal(),
+    controllers: [controller.getPrincipal()],
   }));
   actor = await member();
 });

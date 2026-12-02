@@ -1,0 +1,74 @@
+name: MarketEarth release checks
+on:
+  push:
+    branches: [dev/marketearth-cleanup]
+
+permissions:
+  contents: read
+
+jobs:
+  validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f # v6.1.0
+        with:
+          node-version: '24'
+      - run: npm install --global pnpm@10.30.0 ic-mops@2.24.0
+      - run: pnpm install --frozen-lockfile
+      - name: Frontend typecheck, tests, and build
+        run: |
+          pnpm typecheck
+          pnpm --dir src/frontend test
+          pnpm build
+      - name: Backend build and stable-state check
+        run: |
+          mops install
+          mops check --no-check-limit
+          mops build --no-check-deploy
+      - name: Backend runtime tests (skips fail)
+        env:
+          REQUIRE_BACKEND_TESTS: '1'
+          POCKETIC_SIDECAR_URL: http://127.0.0.1:19001
+        run: |
+          tmp="$(mktemp -d)"
+          pocket_pid=
+          sidecar_pid=
+          cleanup() {
+            [ -z "$pocket_pid" ] || kill "$pocket_pid" 2>/dev/null || true
+            [ -z "$sidecar_pid" ] || kill "$sidecar_pid" 2>/dev/null || true
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+
+          curl --fail --silent --show-error --location --max-time 150 \
+            https://github.com/dfinity/pocketic/releases/download/14.0.0/pocket-ic-x86_64-linux.gz \
+            -o "$tmp/pocket-ic.gz"
+          printf '%s  %s\n' 292c0b7fb7066c19de57bb731281f664f6af1ece0ef1462274000075b0ae8a2b "$tmp/pocket-ic.gz" | sha256sum --check
+          gzip -dc "$tmp/pocket-ic.gz" > "$tmp/pocket-ic"
+          chmod 700 "$tmp/pocket-ic"
+          "$tmp/pocket-ic" --port 19000 --ttl 300 > "$tmp/pocket.log" 2>&1 &
+          pocket_pid=$!
+
+          cat > "$tmp/sidecar.mjs" <<'EOF'
+          import http from "node:http";
+          http.createServer((request, response) => {
+            response.setHeader("Content-Type", "application/json");
+            if (request.url === "/healthz") response.end(JSON.stringify({ok: true}));
+            else if (request.url === "/descriptor") {
+              response.end(JSON.stringify({gatewayHost: "127.0.0.1", pocketicConfigPort: 19000}));
+            } else {
+              response.writeHead(404).end();
+            }
+          }).listen(19001, "127.0.0.1");
+          EOF
+          node "$tmp/sidecar.mjs" &
+          sidecar_pid=$!
+          curl --retry 15 --retry-connrefused --retry-delay 1 --max-time 3 --silent --show-error --fail "$POCKETIC_SIDECAR_URL/healthz"
+          if ! pnpm test:backend; then
+            tail -80 "$tmp/pocket.log"
+            exit 1
+          fi

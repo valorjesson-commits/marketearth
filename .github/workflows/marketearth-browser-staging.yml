@@ -76,6 +76,29 @@ jobs:
             const oc = (id: string) => page.locator('[data-ocid="' + id + '"]');
             const nav = (id: string) => oc('nav.' + id).filter({ visible: true });
             const login = () => iiPage.signIn({ passkey: { selector: '[data-ocid="sign_in_button"]' } });
+            // Record only UI labels from the disposable local Identity canister.
+            page.on('popup', (popup) => {
+              void (async () => {
+                try {
+                  await popup.waitForURL('http://id.ai.localhost:18000/**', { timeout: 12_000 });
+                  const address = new URL(popup.url());
+                  const sample = async () => {
+                    if (new URL(popup.url()).origin !== address.origin) return;
+                    const headings = await popup.getByRole('heading').allTextContents();
+                    const buttons = await popup.getByRole('button').allTextContents();
+                    console.log('Local Identity popup:', address.origin + address.pathname,
+                      JSON.stringify({ headings, buttons }).slice(0, 1800));
+                  };
+                  await popup.waitForLoadState('domcontentloaded');
+                  await sample();
+                  // Svelte can hydrate after DOMContentLoaded. Capture the rendered UI too.
+                  await popup.locator('button, [role="alert"]').first().waitFor({ timeout: 10_000 }).catch(() => {});
+                  await sample();
+                } catch {
+                  console.log('No diagnostic UI was available from the expected local Identity origin.');
+                }
+              })();
+            });
             await page.goto('http://localhost:18100/');
             await expect(oc('sign_in_button')).toBeVisible();
             await login();

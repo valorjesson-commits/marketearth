@@ -21,6 +21,7 @@ jobs:
       - name: Browser flows with local Internet Identity and test coins
         env:
           DO_NOT_TRACK: '1'
+          ICP_CLI_GITHUB_TOKEN: ${{ github.token }}
           II_URL: http://id.ai.localhost:18000/authorize
         run: |
           set -euo pipefail
@@ -53,6 +54,7 @@ jobs:
           cp src/backend/dist/backend.wasm "$lab/backend.wasm"
           cd "$lab"
           icp network start local --background
+          unset ICP_CLI_GITHUB_TOKEN
           icp deploy backend --environment local --mode install | tee deploy.log
           id=$(sed -nE 's/^Created canister backend with ID ([a-z0-9-]+)$/\1/p' deploy.log)
           test -n "$id"

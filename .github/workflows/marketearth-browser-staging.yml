@@ -58,7 +58,11 @@ jobs:
           icp deploy backend --environment local --mode install | tee deploy.log
           id=$(sed -nE 's/^Created canister backend with ID ([a-z0-9-]+)$/\1/p' deploy.log)
           test -n "$id"
-          curl --silent --show-error --fail http://id.ai.localhost:18000/authorize -o /dev/null
+          curl --silent --show-error --fail http://id.ai.localhost:18000/authorize -o ii.html
+          ii_signer=$(node -e 'const html=require("fs").readFileSync("ii.html","utf8"); const matches=[...html.matchAll(/<body\b[^>]*\bdata-canister-id="([a-z0-9-]+)"/g)]; if(matches.length!==1) throw Error("Local Identity backend ID not found"); process.stdout.write(matches[0][1]);')
+          icp canister settings update backend --environment local --force \
+            --add-environment-variable "trusted_attribute_signers=$ii_signer" \
+            --add-environment-variable "frontend_origins=http://localhost:18100"
           cd "$repo"
           node -e 'const [path,id]=process.argv.slice(1); require("fs").writeFileSync(path,JSON.stringify({backend_host:"http://localhost:18000",backend_canister_id:id,project_id:"undefined",ii_derivation_origin:"undefined",storage_gateway_url:"undefined"}))' src/frontend/env.json "$id"
           pnpm build
@@ -67,17 +71,39 @@ jobs:
           curl --retry 8 --retry-connrefused --retry-delay 1 --silent --show-error --fail http://localhost:18100/ -o /dev/null
           cd "$lab"
           npm init -y >/dev/null
-          npm install --no-audit --no-fund @playwright/test@1.56.1 @dfinity/internet-identity-playwright@3.0.0
+          npm install --no-audit --no-fund @playwright/test@1.56.1
           npx playwright install --with-deps chromium
           cat > staging.spec.ts <<'TS'
-          import { expect } from '@playwright/test';
-          import { testWithII } from '@dfinity/internet-identity-playwright';
+          import { expect, test } from '@playwright/test';
 
-          testWithII('test-account sign-in, work history, staking and voting', async ({ page, iiPage }) => {
-            testWithII.setTimeout(100_000);
+          test('test-account sign-in, work history, staking and voting', async ({ page }) => {
+            test.setTimeout(100_000);
             const oc = (id: string) => page.locator('[data-ocid="' + id + '"]');
             const nav = (id: string) => oc('nav.' + id).filter({ visible: true });
-            const login = () => iiPage.signIn({ passkey: { selector: '[data-ocid="sign_in_button"]' } });
+            // The disposable local Identity canister uses a deterministic dummy credential.
+            const login = async (register: boolean) => {
+              const popupPromise = page.waitForEvent('popup');
+              await oc('sign_in_button').click();
+              const popup = await popupPromise;
+              await popup.waitForURL('http://id.ai.localhost:18000/**');
+              const seedPrompt = popup.waitForEvent('dialog').then(async (dialog) => {
+                expect(dialog.type()).toBe('prompt');
+                expect(dialog.message()).toBe('Enter seed index');
+                await dialog.accept('0');
+              });
+              if (register) {
+                await popup.getByRole('button', { name: 'Create', exact: true }).click();
+                await popup.getByRole('button', { name: 'Create with passkey', exact: true }).click();
+                await popup.getByLabel('Identity name').fill('Test');
+                await popup.getByRole('button', { name: 'Create identity', exact: true }).click();
+                await seedPrompt;
+              }
+              await popup.getByRole('button', { name: 'Continue', exact: true }).click();
+              if (!register) await seedPrompt;
+              const closed = popup.waitForEvent('close');
+              await popup.getByRole('button', { name: 'Skip for now', exact: true }).click();
+              await closed;
+            };
             // Record only UI labels from the disposable local Identity canister.
             page.on('popup', (popup) => {
               void (async () => {
@@ -103,7 +129,7 @@ jobs:
             });
             await page.goto('http://localhost:18100/');
             await expect(oc('sign_in_button')).toBeVisible();
-            await login();
+            await login(true);
             await expect(oc('principal_chip')).toBeVisible();
             const principalLabel = await oc('principal_chip').innerText();
 
@@ -114,7 +140,7 @@ jobs:
             await expect(oc('work.history_list')).toContainText('Staging community garden work', { timeout: 20_000 });
 
             await nav('staking').click();
-            await oc('staking.stake_input').fill('5');
+            await oc('staking.stake_input').fill('0.05');
             await oc('staking.stake_button').click();
             await expect(oc('staking.stake_success')).toBeVisible({ timeout: 20_000 });
 
@@ -132,7 +158,7 @@ jobs:
 
             await oc('sign_out_button').click();
             await expect(oc('sign_in_button')).toBeVisible();
-            await login();
+            await login(false);
             await expect(oc('principal_chip')).toHaveText(principalLabel);
             await nav('work').click();
             await expect(oc('work.history_list')).toContainText('Staging community garden work', { timeout: 20_000 });

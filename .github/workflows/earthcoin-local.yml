@@ -1,0 +1,25 @@
+name: EarthCoin local smoke test
+on:
+  push:
+    branches: [dev/earthcoin-local]
+    paths:
+      - 'labs/earthcoin/**'
+      - '.github/workflows/earthcoin-local.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  local-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Test offline authority format checks
+        run: python3 -m unittest discover -s labs/earthcoin -p 'test_*.py'
+      - name: Test the pinned ledger on a local replica
+        env:
+          DO_NOT_TRACK: '1'
+        run: npm exec --yes --package=@icp-sdk/icp-cli@1.8.0 -- bash labs/earthcoin/smoke.sh

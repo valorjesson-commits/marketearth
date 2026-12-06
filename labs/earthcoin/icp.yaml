@@ -1,0 +1,20 @@
+canisters:
+  - name: earthcoin_test
+    build:
+      steps:
+        - type: pre-built
+          path: ledger.wasm
+          sha256: a273d741019b4324b22e2e64cfb0239de148ae9693e8801102a04118dfd383c0
+    init_args:
+      path: earthcoin.args
+
+networks:
+  - name: local
+    mode: managed
+    gateway:
+      bind: 127.0.0.1
+      port: 0
+
+environments:
+  - name: local
+    network: local

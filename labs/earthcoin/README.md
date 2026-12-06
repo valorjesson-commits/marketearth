@@ -15,6 +15,16 @@ The script downloads the [DFINITY ledger release](https://github.com/dfinity/ic/
 
 Passing this trial only verifies the local test ledger flow. It does not create a public canister, configure production keys, or make tokens available online.
 
+## Check proposed authorities
+
+Once both separate public ICP principal IDs are available, run this offline check with Python 3:
+
+```sh
+python3 labs/earthcoin/check_principals.py
+```
+
+Enter only public principal IDs, not private keys or seed phrases. The check validates their format and that they differ; it does not save them, connect to a network, or verify who controls them. Independently confirm the multisig membership, thresholds, permissions and recovery arrangements before any deployment.
+
 ## Production decisions recorded so far
 
 These are planning decisions, not implemented production settings:
@@ -24,7 +34,7 @@ These are planning decisions, not implemented production settings:
 - A founder allocation is deferred until a public allocation and vesting plan is documented. The project owner will decide the production transfer fee.
 - No token design can guarantee that market value only increases.
 
-The local trial's 1,000 dummy tEARTH units, 8 decimals, and test fee below are not the production supply, precision, or fee.
+The local trial's 1,000 dummy tEARTH units, 8 decimals, and test fee are not the production supply, precision, or fee. The local ledger does **not** implement a 1B cap or disabled production issuance. A separately implemented, tested and independently reviewed enforcement mechanism is required; a documented cap alone is not enforcement. Canister upgrade and mint permissions must also be reviewed to ensure they cannot bypass it.
 
 ## Before a public launch
 

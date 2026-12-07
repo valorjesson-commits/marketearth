@@ -34,7 +34,8 @@ const checkout = ({IDL:i})=>{
     const {actor,canisterId}=await pic.setupCanister({wasm:wasms[0],idlFactory:legacy});
     await actor.loadFixture();
     assert.deepEqual(await actor.legacyBalances(),[110n,7n,1n,10n]);
-    await pic.upgradeCanister({canisterId,wasm:wasms[1]});
+    const upgradeModeOptions = {skip_pre_upgrade:[],wasm_memory_persistence:[{keep:null}]};
+    await pic.upgradeCanister({canisterId,wasm:wasms[1],upgradeModeOptions});
     const lab=pic.createActor({canisterId,idlFactory:checkout});
     assert.equal(await lab.version(),2n);
     const original={buyer:11_000n,seller:700n,treasury:100n,stake:1000n};
@@ -53,7 +54,7 @@ const checkout = ({IDL:i})=>{
     const retry=await lab.settle(1n,10_000n,50n);
     assert.deepEqual(retry.result,settled.result);
     assert.deepEqual((await lab.settle(1n,10_001n,50n)).result,{err:'order terms conflict'});
-    await pic.upgradeCanister({canisterId,wasm:wasms[2]});
+    await pic.upgradeCanister({canisterId,wasm:wasms[2],upgradeModeOptions});
     assert.equal(await lab.version(),3n);
     const after=await lab.settle(1n,10_000n,50n);
     assert.deepEqual(after.result,settled.result);

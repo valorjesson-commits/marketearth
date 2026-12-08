@@ -1,0 +1,25 @@
+name: ME checkout canister lab
+on:
+  push:
+    branches: [dev/marketearth-me-fee-lab]
+    paths:
+      - 'labs/me-fee/pocket/**'
+      - '.github/workflows/me-checkout-canister-lab.yml'
+permissions:
+  contents: read
+jobs:
+  simulated-checkout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: labs/me-fee/pocket
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

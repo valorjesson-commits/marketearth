@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "motoko": "5.8.0",
+    "@dfinity/pic": "0.25.0"
+  },
+  "name": "marketearth-test-checkout-canister",
+  "private": true,
+  "scripts": {
+    "test": "node test.cjs"
+  }
+}

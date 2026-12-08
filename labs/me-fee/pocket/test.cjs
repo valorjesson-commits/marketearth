@@ -23,6 +23,9 @@ const checkout = ({IDL:i})=>{
   });
 };
 (async()=>{
+  const {formatCoins}=await import('../../../src/frontend/src/lib/format.ts');
+  const {parseAmount}=await import('../../../src/frontend/src/lib/stakingAmount.ts');
+  assert.equal(parseAmount('0.05'),5n);
   const wasms = ['legacy.mo','checkout.mo','checkout-v3.mo'].map(compile);
   console.log("compiled");
   const endpoint = process.env.LOCAL_POCKETIC;
@@ -33,13 +36,15 @@ const checkout = ({IDL:i})=>{
     pic = await PocketIc.create(endpoint ?? server.getUrl());
     const {actor,canisterId}=await pic.setupCanister({wasm:wasms[0],idlFactory:legacy});
     await actor.loadFixture();
-    assert.deepEqual(await actor.legacyBalances(),[110n,7n,1n,10n]);
+    assert.deepEqual(await actor.legacyBalances(),[11_000n,700n,100n,10n]);
     const upgradeModeOptions = {skip_pre_upgrade:[],wasm_memory_persistence:[{keep:null}]};
     await pic.upgradeCanister({canisterId,wasm:wasms[1],upgradeModeOptions});
     const lab=pic.createActor({canisterId,idlFactory:checkout});
     assert.equal(await lab.version(),2n);
-    const original={buyer:11_000n,seller:700n,treasury:100n,stake:1000n};
+    const original={buyer:11_000n,seller:700n,treasury:100n,stake:10n};
     assert.deepEqual(await lab.balances(),original);
+    assert.equal(formatCoins((await lab.balances()).stake),'0.10');
+    assert.equal(formatCoins(original.buyer),'110.00');
     assert.equal(await lab.feeQuote(199n),0n);
     assert.equal(await lab.feeQuote(200n),1n);
     assert.deepEqual((await lab.settle(1n,10_000n,49n)).result,{err:'fee mismatch'});
@@ -47,9 +52,10 @@ const checkout = ({IDL:i})=>{
     assert.deepEqual(await lab.receipt(),[]);
     assert.deepEqual(await lab.balances(),original);
     const settled=await lab.settle(1n,10_000n,50n);
-    const balances={buyer:950n,seller:10_700n,treasury:150n,stake:1000n};
+    const balances={buyer:950n,seller:10_700n,treasury:150n,stake:10n};
     const receipt={order:1n,price:10_000n,fee:50n,total:10_050n};
     assert.deepEqual(settled.result,{ok:receipt});
+    assert.equal(formatCoins(settled.result.ok.total),'100.50');
     assert.deepEqual(await lab.balances(),balances);
     const retry=await lab.settle(1n,10_000n,50n);
     assert.deepEqual(retry.result,settled.result);
@@ -60,7 +66,7 @@ const checkout = ({IDL:i})=>{
     assert.deepEqual(after.result,settled.result);
     assert.deepEqual(await lab.receipt(),[receipt]);
     assert.deepEqual(await lab.balances(),balances);
-    console.log('Passed: legacy state, fee rounding, rejected payments, settlement, persistent receipt and replay.');
+    console.log('Passed: unscaled app units and display, fee rounding, rejected payments, settlement, persistent receipt and replay.');
     console.log('Measured code-region instructions:',{settle:String(settled.instructions),retry:String(retry.instructions),retryAfterUpgrade:String(after.instructions)});
   }finally{
     if (pic) await pic.tearDown();

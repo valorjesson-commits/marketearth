@@ -2,22 +2,21 @@
 import Prim "mo:⛔";
 
 persistent actor {
-  var buyerWhole : Nat = 0;
-  var sellerWhole : Nat = 0;
-  var treasuryWhole : Nat = 0;
-  var stakedWhole : Nat = 0;
+  var buyerUnits : Nat = 0;
+  var sellerUnits : Nat = 0;
+  var treasuryUnits : Nat = 0;
+  var stakedUnits : Nat = 0;
   type Balances = { buyer : Nat; seller : Nat; treasury : Nat; stake : Nat };
   type Receipt = { order : Nat; price : Nat; fee : Nat; total : Nat };
   type Settlement = { balances : Balances; receipt : Receipt };
   var settled : ?Settlement = null;
-  let precision : Nat = 100;
   let testRateBps : Nat = 50;
   func current() : Balances {
     switch (settled) {
       case (?s) s.balances;
       case null {
-        { buyer = buyerWhole * precision; seller = sellerWhole * precision;
-          treasury = treasuryWhole * precision; stake = stakedWhole * precision }
+        { buyer = buyerUnits; seller = sellerUnits;
+          treasury = treasuryUnits; stake = stakedUnits }
       };
     }
   };

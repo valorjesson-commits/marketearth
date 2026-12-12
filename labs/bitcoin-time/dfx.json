@@ -1,0 +1,9 @@
+{
+  "canisters": {
+    "time_registry": {
+      "type": "motoko",
+      "main": "main.mo"
+    }
+  },
+  "version": 1
+}

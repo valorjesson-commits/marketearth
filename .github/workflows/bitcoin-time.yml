@@ -1,0 +1,21 @@
+name: Bitcoin time canister
+on:
+  push:
+    branches: [dev/bitcoin-time]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install DFX
+        run: DFXVM_INIT_YES=true sh -c "$(curl -fsSL https://internetcomputer.org/install.sh)"
+      - name: Compile local canister
+        working-directory: labs/bitcoin-time
+        run: |
+          export PATH="$HOME/.local/share/dfx/bin:$HOME/.local/bin:$PATH"
+          dfx --version
+          dfx build --check time_registry
